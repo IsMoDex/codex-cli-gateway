@@ -1,0 +1,35 @@
+{
+  "name": "codex-cli-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsup src/index.ts src/cli/tokens.ts --format esm --target node22 --out-dir dist --clean",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "tokens": "tsx src/cli/tokens.ts",
+    "codex:login": "node node_modules/@openai/codex/bin/codex.js login",
+    "codex:status": "node node_modules/@openai/codex/bin/codex.js login status",
+    "codex:doctor": "node node_modules/@openai/codex/bin/codex.js exec --skip-git-repo-check --sandbox read-only --model gpt-5.4 -c model_reasoning_effort=\"medium\" \"Reply with exactly READY.\""
+  },
+  "dependencies": {
+    "@openai/codex": "^0.114.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "multer": "^2.0.2",
+    "nanoid": "^5.1.5",
+    "smol-toml": "^1.4.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^22.13.10",
+    "cross-env": "^7.0.3",
+    "tsup": "^8.5.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

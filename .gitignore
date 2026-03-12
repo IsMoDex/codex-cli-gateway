@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.codex-home/
+storage/data/*.json
+storage/uploads/*
+!storage/uploads/.gitkeep
+*.log
+*.tgz
