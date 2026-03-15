@@ -61,9 +61,69 @@ function parseJwtExpiry(token: string) {
   }
 }
 
+function parseJson<T>(value: string): T | null {
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
+function getValidationFailureMessage(payload: unknown, status: number) {
+  if (!payload || typeof payload !== "object") {
+    return `Codex validation failed with status ${status}.`;
+  }
+
+  const candidate = payload as {
+    message?: unknown;
+    error?: unknown;
+    detail?: unknown;
+  };
+
+  if (typeof candidate.message === "string" && candidate.message.trim()) {
+    return candidate.message.trim();
+  }
+
+  if (typeof candidate.error === "string" && candidate.error.trim()) {
+    return candidate.error.trim();
+  }
+
+  if (typeof candidate.detail === "string" && candidate.detail.trim()) {
+    return candidate.detail.trim();
+  }
+
+  if (candidate.detail && typeof candidate.detail === "object") {
+    const detail = candidate.detail as { code?: unknown; message?: unknown };
+    if (typeof detail.message === "string" && detail.message.trim()) {
+      return detail.message.trim();
+    }
+
+    if (typeof detail.code === "string" && detail.code.trim()) {
+      return detail.code.trim();
+    }
+  }
+
+  return `Codex validation failed with status ${status}.`;
+}
+
+function isAuthFailureMessage(message: string) {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("401 unauthorized") ||
+    normalized.includes("402 payment required") ||
+    normalized.includes("authentication token has been invalidated") ||
+    normalized.includes("account has been deactivated") ||
+    normalized.includes("deactivated_workspace") ||
+    normalized.includes("not authenticated")
+  );
+}
+
 export class CodexRuntime {
   private readonly requestLock = new RequestLock();
   private lastTokenEstimate: TokenEstimate | null = null;
+  private readonly authStatusTtlMs = 30_000;
+  private authStatusCache: { value: AuthStatus; expiresAt: number } | null = null;
+  private codexVersionCache: string | null = null;
 
   private getCodexBinary() {
     const localEntrypoint = path.join(process.cwd(), "node_modules", "@openai", "codex", "bin", "codex.js");
@@ -108,6 +168,98 @@ export class CodexRuntime {
     };
   }
 
+  private getAuthProviderLabel(authMode: string | undefined, accessToken: string | undefined) {
+    if (authMode === "chatgpt") {
+      return "ChatGPT login";
+    }
+
+    return accessToken ? "OpenAI login" : "Not signed in";
+  }
+
+  private cacheAuthStatus(value: AuthStatus, ttlMs = this.authStatusTtlMs) {
+    this.authStatusCache = {
+      value,
+      expiresAt: Date.now() + ttlMs
+    };
+    return value;
+  }
+
+  private async getCodexClientVersion() {
+    if (this.codexVersionCache) {
+      return this.codexVersionCache;
+    }
+
+    try {
+      const packageJsonPath = path.join(process.cwd(), "node_modules", "@openai", "codex", "package.json");
+      const packageJson = JSON.parse(await readFile(packageJsonPath, "utf8")) as { version?: string };
+      this.codexVersionCache = packageJson.version?.trim() || "0.114.0";
+    } catch {
+      this.codexVersionCache = "0.114.0";
+    }
+
+    return this.codexVersionCache;
+  }
+
+  private async validateRemoteAuth(
+    authPayload: Awaited<ReturnType<CodexRuntime["readAuthPayload"]>>,
+    force = false
+  ): Promise<AuthStatus> {
+    const accessToken = authPayload?.tokens?.access_token;
+    const expiresAt = accessToken ? parseJwtExpiry(accessToken) : null;
+    const providerLabel = this.getAuthProviderLabel(authPayload?.auth_mode, accessToken);
+
+    if (!accessToken) {
+      return this.cacheAuthStatus({
+        authenticated: false,
+        expiresAt: null,
+        providerLabel
+      });
+    }
+
+    if (!force && this.authStatusCache && this.authStatusCache.expiresAt > Date.now()) {
+      return this.authStatusCache.value;
+    }
+
+    const clientVersion = await this.getCodexClientVersion();
+    const response = await fetch(`https://chatgpt.com/backend-api/codex/models?client_version=${encodeURIComponent(clientVersion)}`, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "application/json"
+      }
+    });
+
+    if (response.ok) {
+      return this.cacheAuthStatus({
+        authenticated: true,
+        expiresAt,
+        providerLabel
+      });
+    }
+
+    const rawText = await response.text();
+    const parsedBody = parseJson<unknown>(rawText);
+    return this.cacheAuthStatus({
+      authenticated: false,
+      expiresAt,
+      providerLabel: getValidationFailureMessage(parsedBody, response.status)
+    });
+  }
+
+  private async markAuthFailureFromRuntimeMessage(message: string) {
+    if (!isAuthFailureMessage(message)) {
+      return;
+    }
+
+    const authPayload = await this.readAuthPayload();
+    const accessToken = authPayload?.tokens?.access_token;
+
+    this.cacheAuthStatus({
+      authenticated: false,
+      expiresAt: accessToken ? parseJwtExpiry(accessToken) : null,
+      providerLabel: message
+    });
+  }
+
   private resolveWorkspacePath(candidate: string | null, label: string) {
     const basePath = path.resolve(candidate ?? env.defaultCwd);
 
@@ -133,13 +285,7 @@ export class CodexRuntime {
 
   async getAuthStatus(): Promise<AuthStatus> {
     const authPayload = await this.readAuthPayload();
-    const accessToken = authPayload?.tokens?.access_token;
-
-    return {
-      authenticated: Boolean(accessToken),
-      expiresAt: accessToken ? parseJwtExpiry(accessToken) : null,
-      providerLabel: authPayload?.auth_mode === "chatgpt" ? "ChatGPT login" : accessToken ? "OpenAI login" : "Not signed in"
-    };
+    return this.validateRemoteAuth(authPayload);
   }
 
   async getStatus(): Promise<RuntimeStatus> {
@@ -348,11 +494,13 @@ export class CodexRuntime {
           clearTimeout(timer);
 
           if (code !== 0) {
+            const failureMessage = stderr.trim() || stdout.trim() || `Codex exited with code ${code}.`;
+            await this.markAuthFailureFromRuntimeMessage(failureMessage);
             reject(
               new RuntimeError({
                 code: "CLI_EXEC_FAILED",
                 status: 502,
-                message: stderr.trim() || stdout.trim() || `Codex exited with code ${code}.`,
+                message: failureMessage,
                 details: {
                   exitCode: code
                 }

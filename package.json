@@ -4,6 +4,9 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsup src/index.ts src/cli/tokens.ts --format esm --target node22 --out-dir dist --clean",
@@ -11,12 +14,14 @@
     "typecheck": "tsc --noEmit",
     "tokens": "tsx src/cli/tokens.ts",
     "codex:login": "node node_modules/@openai/codex/bin/codex.js login",
+    "codex:login:device": "node node_modules/@openai/codex/bin/codex.js login --device-auth",
     "codex:status": "node node_modules/@openai/codex/bin/codex.js login status",
     "codex:doctor": "node node_modules/@openai/codex/bin/codex.js exec --skip-git-repo-check --sandbox read-only --model gpt-5.4 -c model_reasoning_effort=\"medium\" \"Reply with exactly READY.\""
   },
   "dependencies": {
     "@openai/codex": "^0.114.0",
     "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "multer": "^2.0.2",
     "nanoid": "^5.1.5",

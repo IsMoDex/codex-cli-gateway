@@ -1,12 +1,16 @@
 import cors from "cors";
 import express from "express";
 import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import { env, isCorsAllowed } from "./config/env";
 import { createApiRouter } from "./http/routes";
 import { HttpError, errorMiddleware, notFoundMiddleware, requestIdMiddleware } from "./http/errors";
 
 async function main() {
+  await mkdir(env.codexHome, { recursive: true });
   await mkdir(env.uploadDir, { recursive: true });
+  await mkdir(path.dirname(env.tokenStoreFile), { recursive: true });
+  await mkdir(path.dirname(env.sessionStoreFile), { recursive: true });
 
   const app = express();
   app.use(

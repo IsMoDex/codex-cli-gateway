@@ -2,6 +2,8 @@
 
 Lightweight HTTP gateway over `Codex CLI` for mobile apps and other clients.
 
+This repository is standalone and can be deployed as its own service on a VPS or local server.
+
 Design goals:
 
 - fast startup on Ubuntu/Debian
@@ -56,11 +58,19 @@ cp .env.example .env
 
 Recommended runtime: Node.js 22.
 
+The server loads `.env` automatically from the project root.
+
 ### 2. Log In To Codex On The Server
 
 ```bash
 npm run codex:login
 npm run codex:status
+```
+
+Headless server:
+
+```bash
+npm run codex:login:device
 ```
 
 This login stays on the server. Clients never log in to OpenAI directly.
@@ -372,24 +382,17 @@ npm start
 
 ### systemd Example
 
-```ini
-[Unit]
-Description=Codex CLI Gateway
-After=network.target
+Ready-made unit file:
 
-[Service]
-Type=simple
-WorkingDirectory=/srv/codex-cli-gateway
-Environment=NODE_ENV=production
-Environment=HOST=0.0.0.0
-Environment=PORT=3090
-ExecStart=/usr/bin/node /srv/codex-cli-gateway/dist/index.js
-Restart=always
-RestartSec=5
-User=root
+- [`deploy/systemd/codex-cli-gateway.service`](./deploy/systemd/codex-cli-gateway.service)
 
-[Install]
-WantedBy=multi-user.target
+Install it on Debian/Ubuntu:
+
+```bash
+sudo cp deploy/systemd/codex-cli-gateway.service /etc/systemd/system/codex-cli-gateway.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now codex-cli-gateway
+sudo systemctl status codex-cli-gateway
 ```
 
 ## Security Notes

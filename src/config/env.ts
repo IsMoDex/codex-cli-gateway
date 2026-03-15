@@ -1,5 +1,8 @@
 import os from "node:os";
 import path from "node:path";
+import { config as loadEnv } from "dotenv";
+
+loadEnv({ quiet: true });
 
 function parseIntEnv(value: string | undefined, fallback: number) {
   const parsed = Number(value);

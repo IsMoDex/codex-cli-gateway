@@ -1,0 +1,15 @@
+[Unit]
+Description=Codex CLI Gateway
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/codex-cli-gateway
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /srv/codex-cli-gateway/dist/index.js
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target
