@@ -7,6 +7,7 @@ import { env } from "../config/env";
 
 const serviceName = process.env.GATEWAY_SYSTEMD_SERVICE?.trim() || "codex-cli-gateway";
 const codexEntrypoint = fileURLToPath(new URL("../../node_modules/@openai/codex/bin/codex.js", import.meta.url));
+const tokensEntrypoint = fileURLToPath(new URL("./tokens.js", import.meta.url));
 
 type Action =
   | "menu"
@@ -85,7 +86,7 @@ async function runSystemctl(command: "status" | "start" | "stop" | "restart") {
 }
 
 async function runTokenList() {
-  return runCommand(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "tokens", "--", "list"]);
+  return runCommand(process.execPath, [tokensEntrypoint, "list"]);
 }
 
 async function execute(action: Action) {
