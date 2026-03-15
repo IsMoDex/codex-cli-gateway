@@ -75,6 +75,28 @@ npm run codex:login:device
 
 This login stays on the server. Clients never log in to OpenAI directly.
 
+Short versions:
+
+```bash
+npm run auth
+npm run status
+npm run doctor
+```
+
+Interactive console menu:
+
+```bash
+npm run admin
+```
+
+Useful menu-free aliases:
+
+```bash
+npm run auth:device
+npm run service:status
+npm run service:restart
+```
+
 ### 3. Build And Start
 
 ```bash
