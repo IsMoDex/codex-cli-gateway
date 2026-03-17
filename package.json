@@ -20,10 +20,10 @@
     "service:status": "node dist/cli/admin.js service-status",
     "service:restart": "node dist/cli/admin.js service-restart",
     "tokens": "node dist/cli/tokens.js",
-    "codex:login": "node node_modules/@openai/codex/bin/codex.js login",
-    "codex:login:device": "node node_modules/@openai/codex/bin/codex.js login --device-auth",
-    "codex:status": "node node_modules/@openai/codex/bin/codex.js login status",
-    "codex:doctor": "node node_modules/@openai/codex/bin/codex.js exec --skip-git-repo-check --sandbox read-only --model gpt-5.4 -c model_reasoning_effort=\"medium\" \"Reply with exactly READY.\""
+    "codex:login": "node scripts/codex.mjs login",
+    "codex:login:device": "node scripts/codex.mjs login-device",
+    "codex:status": "node scripts/codex.mjs status",
+    "codex:doctor": "node scripts/codex.mjs doctor"
   },
   "dependencies": {
     "@openai/codex": "^0.114.0",

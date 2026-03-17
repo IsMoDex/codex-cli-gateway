@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { env } from "../config/env";
 import { getAvailableModels, getAvailableProfiles, getContextWindow } from "../config/models";
 import type { AuthStatus, ExecSettings, JsonValue, RecentMessage, RuntimeStatus, TokenEstimate } from "../types";
+import { syncCodexAuth } from "../utils/codexAuth";
 import { toTomlLiteral } from "../utils/json";
 import { clampNumber, nowIso } from "../utils/time";
 import { buildPrompt } from "./promptBuilder";
@@ -69,6 +70,20 @@ function parseJson<T>(value: string): T | null {
   }
 }
 
+function getAuthPayloadSignature(payload: {
+  auth_mode?: string;
+  tokens?: {
+    access_token?: string;
+    refresh_token?: string;
+  };
+} | null) {
+  return JSON.stringify({
+    authMode: payload?.auth_mode ?? null,
+    accessToken: payload?.tokens?.access_token ?? null,
+    refreshToken: payload?.tokens?.refresh_token ?? null
+  });
+}
+
 function getValidationFailureMessage(payload: unknown, status: number) {
   if (!payload || typeof payload !== "object") {
     return `Codex validation failed with status ${status}.`;
@@ -123,6 +138,7 @@ export class CodexRuntime {
   private lastTokenEstimate: TokenEstimate | null = null;
   private readonly authStatusTtlMs = 30_000;
   private authStatusCache: { value: AuthStatus; expiresAt: number } | null = null;
+  private authPayloadSignature: string | null = null;
   private codexVersionCache: string | null = null;
 
   private getCodexBinary() {
@@ -140,32 +156,29 @@ export class CodexRuntime {
     };
   }
 
-  private getAppAuthPath() {
-    return path.join(env.codexHome, "auth.json");
-  }
-
-  private getGlobalAuthPath() {
-    return path.join(env.codexGlobalHome, "auth.json");
-  }
-
-  private async ensureAuthAvailable() {
-    await mkdir(env.codexHome, { recursive: true });
-    if (!existsSync(this.getAppAuthPath()) && existsSync(this.getGlobalAuthPath())) {
-      await copyFile(this.getGlobalAuthPath(), this.getAppAuthPath());
-    }
-  }
-
   private async readAuthPayload() {
-    await this.ensureAuthAvailable();
-    const authPath = existsSync(this.getAppAuthPath()) ? this.getAppAuthPath() : this.getGlobalAuthPath();
-    if (!existsSync(authPath)) return null;
+    const { resolvedAuthPath: authPath } = await syncCodexAuth({
+      codexHome: env.codexHome,
+      codexGlobalHome: env.codexGlobalHome
+    });
 
-    return JSON.parse(await readFile(authPath, "utf8")) as {
+    if (!authPath || !existsSync(authPath)) return null;
+
+    const payload = JSON.parse(await readFile(authPath, "utf8")) as {
       auth_mode?: string;
       tokens?: {
         access_token?: string;
+        refresh_token?: string;
       };
     };
+
+    const signature = getAuthPayloadSignature(payload);
+    if (signature !== this.authPayloadSignature) {
+      this.authPayloadSignature = signature;
+      this.authStatusCache = null;
+    }
+
+    return payload;
   }
 
   private getAuthProviderLabel(authMode: string | undefined, accessToken: string | undefined) {

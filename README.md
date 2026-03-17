@@ -75,6 +75,8 @@ npm run codex:login:device
 
 This login stays on the server. Clients never log in to OpenAI directly.
 
+`npm run codex:login` now logs in against the project `CODEX_HOME`, and the gateway also syncs a fresher global `~/.codex/auth.json` into the project automatically on startup and before auth checks.
+
 Short versions:
 
 ```bash

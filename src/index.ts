@@ -5,12 +5,17 @@ import path from "node:path";
 import { env, isCorsAllowed } from "./config/env";
 import { createApiRouter } from "./http/routes";
 import { HttpError, errorMiddleware, notFoundMiddleware, requestIdMiddleware } from "./http/errors";
+import { syncCodexAuth } from "./utils/codexAuth";
 
 async function main() {
   await mkdir(env.codexHome, { recursive: true });
   await mkdir(env.uploadDir, { recursive: true });
   await mkdir(path.dirname(env.tokenStoreFile), { recursive: true });
   await mkdir(path.dirname(env.sessionStoreFile), { recursive: true });
+  await syncCodexAuth({
+    codexHome: env.codexHome,
+    codexGlobalHome: env.codexGlobalHome
+  });
 
   const app = express();
   app.use(
